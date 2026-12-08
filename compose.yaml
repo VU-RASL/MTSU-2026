@@ -19,7 +19,7 @@ services:
     init: true
     # Environment variables passed to the backend container.
     environment:
-      # Tell the C++ server which container port to listen on.
+      # Tell Uvicorn which container port to listen on.
       PORT: "18080"
       # Pass the Supabase credentials from the root .env into the backend.
       SUPABASE_URL: "${SUPABASE_URL:?SUPABASE_URL is required}"
@@ -38,12 +38,9 @@ services:
         published: *backend-port
         # Allow connections only from your own computer.
         host_ip: "127.0.0.1"
-    # Make host source and Docker-managed storage available inside the container.
+    # Mount Python application source so Uvicorn reloads backend edits.
     volumes:
-      # Mount backend source at /app, read-only from the container.
-      - ./backend:/app:ro
-      # Store Linux CMake build files in a reusable named volume.
-      - backend_build:/build
+      - ./backend/python/app:/app/app:ro
     # Check whether the API is ready to accept requests.
     healthcheck:
       # Run curl inside the backend; HTTP errors fail the check.
@@ -54,7 +51,7 @@ services:
       timeout: 3s
       # Mark unhealthy after five consecutive failed checks.
       retries: 5
-      # Allow initial compilation time before counting check failures.
+      # Allow the Python app and Supabase startup check to finish.
       start_period: 120s
     restart: unless-stopped
 
@@ -95,7 +92,5 @@ services:
 
 # Declare named volumes managed by Docker; they survive container removal.
 volumes:
-  # Persistent CMake cache, object files, and server executable.
-  backend_build:
   # Persistent directory for npm-installed dependencies.
   frontend_node_modules:

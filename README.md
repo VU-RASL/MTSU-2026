@@ -8,9 +8,9 @@ to any line to try a different approach.
 | Part | Tech | Folder |
 | --- | --- | --- |
 | Frontend | React + TypeScript + Vite | [`frontend/`](frontend/) |
-| Backend API | C++17, [Crow](https://crowcpp.org) | [`backend/`](backend/) |
+| Backend API | Python 3.12, FastAPI | [`backend/python/`](backend/python/) |
 | Database and logins | [Supabase](https://supabase.com) (Postgres + Auth) | [`database/`](database/) |
-| Voice | OpenAI Realtime API over WebRTC | backend `realtime_*` files |
+| Voice | OpenAI Realtime API over WebRTC | [`backend/python/app/realtime.py`](backend/python/app/realtime.py) |
 | Patient avatar | Unity WebGL build (Git LFS) | [`frontend/public/unity/`](frontend/public/unity/) |
 | Running it | Docker Compose | [`compose.yaml`](compose.yaml) |
 
@@ -18,7 +18,7 @@ to any line to try a different approach.
 Browser (React, Unity avatar)
    │  /api/...                   ▲ patient's voice (WebRTC, direct)
    ▼                             │
-Vite dev server ──proxy──► C++ backend ──► Supabase (Postgres + Auth)
+Vite dev server ──proxy──► Python FastAPI ──► Supabase (Postgres + Auth)
                                  │
                                  └──► OpenAI (creates the voice call with the
                                       server's key, then saves the transcript)
@@ -85,8 +85,8 @@ OpenAI key in a `VITE_` variable**: anything starting with `VITE_` is sent to th
 docker compose up --build
 ```
 
-The first start takes a few minutes while the backend compiles. When Vite says
-it's ready, open **http://localhost:5173**.
+The first start installs the Python and Node dependencies. When Vite says it's
+ready, open **http://localhost:5173**.
 
 Quick check in another terminal:
 
@@ -129,7 +129,7 @@ student's saved conversation trees.
 | You changed… | Do this |
 | --- | --- |
 | Frontend code | Save. The browser updates by itself. |
-| Backend C++ | `docker compose restart backend` (recompiles; watch `docker compose logs -f backend`) |
+| Backend Python | Save; Uvicorn reloads it. Watch `docker compose logs -f backend`. |
 | `.env` | `docker compose up -d` |
 | A Dockerfile or `package.json` | `docker compose up --build` |
 | The database | Add a new numbered file in `database/` and run it in the SQL Editor (see [database guide](docs/database-setup.md#changing-the-database)) |

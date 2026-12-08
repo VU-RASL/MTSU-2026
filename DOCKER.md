@@ -1,8 +1,8 @@
 # Docker development guide
 
-Use Docker to run the frontend and backend together while editing source files
-with your usual editor. Docker supplies Node.js, npm, the C++ compiler, CMake,
-and Asio, so you do not need to install those tools on your computer.
+Use Docker to run the frontend and Python backend together while editing source
+files with your usual editor. Docker supplies Node.js, npm, and Python, so you
+do not need to install those runtimes on your computer.
 
 All commands below run from the repository root, where `compose.yaml` lives.
 
@@ -13,7 +13,7 @@ All commands below run from the repository root, where `compose.yaml` lives.
 | Host | Your computer, where your editor, browser, and repository live. |
 | Image | A template containing Linux files and tools used to create a container. |
 | Dockerfile | Instructions for building an image. Each service has its own. |
-| Container | An isolated environment running a process, such as Vite or the C++ server. |
+| Container | An isolated environment running a process, such as Vite or the FastAPI server. |
 | Compose | A tool that builds and runs the services described in `compose.yaml`. |
 | Service | A named application in Compose: `frontend` or `backend`. |
 | Bind mount | A host folder made available inside a container, so edits are visible immediately. |
@@ -39,8 +39,8 @@ Then start both services:
 docker compose up --build
 ```
 
-The first run downloads base images and installs backend tools. The backend
-container configures and compiles the C++ server, then starts it on port 18080.
+The first run downloads base images and installs backend packages. The Python
+backend starts on port 18080.
 Compose waits for a successful backend health check before starting the frontend.
 The frontend installs dependencies from `package-lock.json`, then starts Vite on
 port 5173. Wait for Vite's ready message and open **http://localhost:5173**.
@@ -57,15 +57,14 @@ are mounted into the containers at `/app`, so you do not copy files manually.
 | What changed? | What to do |
 | --- | --- |
 | Frontend React, TypeScript, or CSS | Save the file; Vite automatically updates the browser. |
-| Backend C++ or CMake files | Run `docker compose restart backend`; it rebuilds and runs the server. |
+| Backend Python files | Save; Uvicorn reloads the server automatically. |
 | Frontend dependencies and lockfile | Run `docker compose restart frontend`; startup runs `npm ci` again. |
 | A Dockerfile or its base image/tools | Run `docker compose up --build` to rebuild and apply it. |
 | Compose settings, such as environment variables or port mappings | Run `docker compose up -d` to apply the configuration. |
 
-Here, restarting the backend compiles code because its Dockerfile's startup
-command explicitly runs CMake. Restarting a container normally just reruns its
-startup command; it does not rebuild its Docker image. Compose configuration
-changes also require `up`, rather than `restart`, as explained in the
+Backend source changes reload through Uvicorn. Restarting a container normally
+just reruns its startup command; it does not rebuild its Docker image. Compose
+configuration changes also require `up`, rather than `restart`, as explained in the
 [restart reference](https://docs.docker.com/reference/cli/docker/compose/restart/).
 
 Stop both services with **Ctrl+C** in the `up` terminal. To remove the stopped
@@ -75,7 +74,7 @@ containers and their network:
 docker compose down
 ```
 
-Your source files and the two named volumes remain. Start the next session with
+Your source files and the frontend dependency volume remain. Start the next session with
 `docker compose up`; add `--build` when image changes need rebuilding.
 
 If you prefer running in the background:
@@ -166,7 +165,7 @@ Browser on your computer
   -> http://localhost:5173/api/personas
   -> Vite in the frontend container
   -> http://backend:18080/api/personas
-  -> C++ server in the backend container
+  -> FastAPI server in the backend container
 ```
 
 Compose puts both containers on a shared network and resolves service names such
@@ -203,9 +202,8 @@ http://localhost:5173. On Windows PowerShell, use `curl.exe` if `curl` invokes a
 PowerShell command.
 
 For frontend reload verification, change visible text in a component and check
-the browser. For backend rebuild verification, change the health response in
-`backend/src/main.cpp`, restart the backend, and repeat the health requests.
-Restore those edits after checking.
+the browser. Backend Python changes reload automatically; check the container
+logs and health endpoint for startup or reload errors.
 
 ## FAQ
 
@@ -218,46 +216,42 @@ source mount is read-only. The frontend mount is writable so Docker can mount
 its separate dependency volume at `/app/node_modules`; avoid running commands
 that modify frontend source or package files unless those changes are intended.
 
-### Where do compile errors appear when I restart the backend?
+### Where do backend errors appear?
 
-Compiler output goes to the backend container logs. If `docker compose up` is
-still running in another terminal, the output appears there. The restart command
-itself generally reports restart progress, not compiler diagnostics.
+Uvicorn output goes to the backend container logs. If `docker compose up` is
+still running in another terminal, reload and startup errors appear there.
 
 ```sh
 # Read recent output, including file names, line numbers, and errors.
 docker compose logs --tail 100 backend
 
-# Follow new compiler and server output live.
+# Follow backend reload and server output live.
 docker compose logs --follow backend
 
 # Include stopped containers when checking status.
 docker compose ps --all
 ```
 
-If configuration or compilation fails, the startup command stops and the
-container exits. The API is unavailable; it does not launch an older executable.
-Fix the source and run `docker compose restart backend` again. A successful
-restart command alone does not prove compilation succeeded; check the logs and
-the health endpoint.
+If configuration or startup fails, the container exits and the API is
+unavailable. Fix the source and restart the service, then check the logs and
+health endpoint.
 
-### What are the roles of the two named volumes?
+### What is the named volume for?
 
 | Volume | Container location | Contents and purpose |
 | --- | --- | --- |
-| `backend_build` | `/build` | CMake settings, object files, and the server executable. Keeps Linux builds separate from host builds and enables incremental compilation. |
 | `frontend_node_modules` | `/app/node_modules` | Linux npm dependencies. Keeps them separate from any host `node_modules`, avoiding platform conflicts. |
 
-These are different from the source bind mounts. They survive `restart` and
-`docker compose down`. Frontend startup runs `npm ci`, which reinstalls the locked
-dependencies in its volume each time. To clear both volumes:
+The frontend dependency volume is different from the source bind mounts. It
+survives `restart` and `docker compose down`. Frontend startup runs `npm ci`,
+which reinstalls the locked dependencies in its volume each time. To clear it:
 
 ```sh
 docker compose down --volumes
 docker compose up --build
 ```
 
-This deletes generated dependencies and build files, **not your source code**.
+This deletes generated frontend dependencies, **not your source code**.
 Docker usually prefixes volume names with the Compose project name.
 
 ### Where does the data live? Does restarting lose it?
@@ -279,7 +273,7 @@ or reset a database, see [docs/database-setup.md](docs/database-setup.md).
    `http://backend:18080`, so Vite forwards the request there, keeping the
    `/api/personas` path unchanged.
 4. Docker resolves the service name `backend` on the shared container network.
-   The C++ server receives the request on port 18080 and returns JSON through
+   FastAPI receives the request on port 18080 and returns JSON through
    Vite to the browser. `response.json()` parses that JSON.
 
 The proxy rule in `frontend/vite.config.ts` is:
@@ -352,14 +346,14 @@ disappear when that container is removed.
 
 ### Is this ready for production hosting?
 
-This is a development environment: it runs Vite's development server and keeps
-compiler tools available for rebuilds. Deployment would need a separate setup
+This is a development environment: it runs Vite's development server and
+Uvicorn with reload enabled. Deployment would need a separate setup
 for built frontend assets, backend packaging, and persistent storage.
 
 ## Files to look at
 
 - [compose.yaml](compose.yaml): services, networking, source mounts, caches, and startup ordering.
-- [backend/Dockerfile](backend/Dockerfile): backend tools and its compile-and-run command.
+- [backend/Dockerfile](backend/Dockerfile): Python backend image and startup command.
 - [frontend/Dockerfile](frontend/Dockerfile): Node.js and its install-and-run command.
 - [backend/.dockerignore](backend/.dockerignore) and [frontend/.dockerignore](frontend/.dockerignore): files excluded from image build contexts.
 - [frontend/vite.config.ts](frontend/vite.config.ts): the configurable API proxy.
