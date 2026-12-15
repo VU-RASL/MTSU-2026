@@ -1,3 +1,8 @@
 # Local Docker Compose settings; keep each developer's overrides out of Git.
 .env
 .vscode/
+
+# Project-local Python virtual environment
+backend/python/.venv/
+__pycache__/
+*.py[cod]
