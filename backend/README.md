@@ -35,7 +35,9 @@ builds the constrained patient instructions and private snapshots used by voice
 calls. `app/realtime.py` and `app/realtime_routes.py` handle WebRTC signaling,
 OpenAI sideband monitoring, transcript collection, recovery, and session end.
 `app/main.py` creates the FastAPI application, installs the common error and
-CORS handlers, checks Supabase at startup, and starts/stops realtime recovery.
+CORS handlers, and starts/stops realtime recovery. The HTTP service and health
+route can start before migrations are applied; database-backed routes require
+the schema and RPC functions described below.
 
 The browser still connects its audio directly to OpenAI and consumes the same
 OpenAI data-channel events. LiveKit supports OpenAI Realtime, but its room-based

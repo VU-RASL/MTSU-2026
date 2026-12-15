@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from .auth import CurrentUser
 from .catalog import router as catalog_router
-from .db import DatabaseError, Supabase
+from .db import DatabaseError
 from .educator import router as educator_router
 from .realtime import RealtimeEngine
 from .realtime_routes import router as realtime_router
@@ -19,9 +19,8 @@ from .realtime_routes import router as realtime_router
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    # Fail early for missing configuration or an unreachable Supabase project,
-    # matching the current server's startup check.
-    await Supabase().rows("personas?select=id&limit=1")
+    # Start the HTTP service even before the database schema is installed.
+    # Routes that need Supabase report dependency errors until migrations run.
     engine = RealtimeEngine()
     application.state.realtime = engine
     await engine.start_background()
