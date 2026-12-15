@@ -64,6 +64,8 @@ async def current_user(request: Request) -> User:
     except DatabaseError as exc:
         if exc.status in (401, 403):
             raise error(401, "Login required") from exc
+        if exc.code == "PGRST205":
+            raise error(503, "Supabase database schema is not initialized. Apply the project migrations.") from exc
         raise error(503, "Authentication service unavailable. Please try again.") from exc
     if len(rows) != 1:
         raise error(503, "Authentication service unavailable. Please try again.")

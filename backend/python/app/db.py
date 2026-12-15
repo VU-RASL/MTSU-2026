@@ -9,9 +9,10 @@ from .config import settings
 
 
 class DatabaseError(RuntimeError):
-    def __init__(self, message: str, status: int = 503):
+    def __init__(self, message: str, status: int = 503, code: str = ""):
         super().__init__(message)
         self.status = status
+        self.code = code
 
 
 class Supabase:
@@ -45,7 +46,16 @@ class Supabase:
         except httpx.HTTPError as exc:
             raise DatabaseError("Supabase dependency unavailable") from exc
         if response.status_code < 200 or response.status_code >= 300:
-            raise DatabaseError(f"Supabase returned HTTP {response.status_code}", response.status_code)
+            code = ""
+            try:
+                payload = response.json()
+                if isinstance(payload, dict) and isinstance(payload.get("code"), str):
+                    code = payload["code"]
+            except ValueError:
+                pass
+            raise DatabaseError(
+                f"Supabase returned HTTP {response.status_code}", response.status_code, code
+            )
         if not response.content:
             return None
         try:

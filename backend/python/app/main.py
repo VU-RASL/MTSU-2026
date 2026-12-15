@@ -69,6 +69,10 @@ async def invalid_request(_: Request, exc: RequestValidationError):
 
 @app.exception_handler(DatabaseError)
 async def database_error(_: Request, exc: DatabaseError):
+    if exc.code == "PGRST205":
+        return JSONResponse(status_code=503, content={
+            "error": "Supabase database schema is not initialized. Apply the project migrations."
+        })
     return JSONResponse(status_code=503, content={"error": "Unable to complete the request. Please try again."})
 
 
