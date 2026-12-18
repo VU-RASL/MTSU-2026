@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Response
 from .auth import CurrentUser, EducatorUser, User, error
 from .db import Supabase
 from .logic import (
-    assignment, normalize_uuid, obj, required_positive, string,
+    assignment, lookup_role, normalize_uuid, obj, required_positive, string,
     resolve_assignment_context, timestamp_now, user_can_access_assignment,
     user_can_manage_assignment,
 )

@@ -351,7 +351,11 @@ def topic_json(row: dict[str, Any]):
 
 def topic_body(body: Any, current: dict[str, Any] | None = None):
     obj(body)
-    data = dict(current or {"title": "", "content": "", "position": 0})
+    data = {
+        "title": (current or {}).get("title", ""),
+        "content": (current or {}).get("content", ""),
+        "position": (current or {}).get("position", 0),
+    }
     if "title" in body:
         data["title"] = string(body["title"], "title")
     if "content" in body:

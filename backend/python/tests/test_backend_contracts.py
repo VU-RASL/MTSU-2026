@@ -6,15 +6,16 @@ import asyncio
 import re
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import HTTPException
 from starlette.requests import Request
 
 from app.auth import User, current_user
-from app.catalog import PERSONA_DEFAULTS, apply_persona, apply_scenario
+from app.catalog import PERSONA_DEFAULTS, apply_persona, apply_scenario, topic_body
 from app.db import DatabaseError
+from app.educator import create_assignment
 from app.logic import (
     integer,
     normalize_uuid,
@@ -78,6 +79,13 @@ class InputValidationTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             apply_scenario({"summary": "Missing title"})
 
+    def test_learning_topic_update_sends_only_mutable_database_fields(self):
+        updated = topic_body(
+            {"content": "Updated lesson"},
+            {"id": 12, "createdAt": "2026-12-18", "title": "Lesson", "content": "Old", "position": 4},
+        )
+        self.assertEqual(updated, {"title": "Lesson", "content": "Updated lesson", "position": 4})
+
 
 class AuthorizationTests(unittest.TestCase):
     def setUp(self):
@@ -95,6 +103,48 @@ class AuthorizationTests(unittest.TestCase):
         self.assertFalse(user_can_manage_assignment(User("12", "educator"), self.assignment))
         self.assertFalse(user_can_manage_assignment(User("12", "student"), self.assignment))
         self.assertTrue(user_can_manage_assignment(User("99", "admin"), self.assignment))
+
+
+class AssignmentCreationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_educator_assignment_validates_references_and_returns_frontend_shape(self):
+        class FakeDatabase:
+            async def rows(self, path):
+                if path.startswith("scenarios?"):
+                    return [{"id": 20}]
+                if path.startswith("personas?"):
+                    return [{"id": 10}]
+                raise AssertionError(f"Unexpected lookup: {path}")
+
+            async def request(self, method, path, body=None):
+                self.created = (method, path, body)
+                return [{
+                    "id": 77,
+                    "created_at": "2026-12-18T12:00:00Z",
+                    "scenario_id": 20,
+                    "persona_id": 10,
+                    "student_id": "12",
+                    "assigned_by": "34",
+                    "status": "assigned",
+                    "archived_at": None,
+                    "class_id": None,
+                    "module_id": None,
+                }]
+
+        database = FakeDatabase()
+        with (
+            patch("app.educator.Supabase", return_value=database),
+            patch("app.educator.lookup_role", new=AsyncMock(return_value="student")),
+        ):
+            result = await create_assignment(
+                User("34", "educator"),
+                {"scenarioId": 20, "personaId": 10, "studentId": "12"},
+            )
+
+        self.assertEqual(result["id"], 77)
+        self.assertEqual(result["studentId"], "12")
+        self.assertEqual(result["assignedBy"], "34")
+        self.assertEqual(result["status"], "assigned")
+        self.assertEqual(database.created[0], "POST")
 
 
 class PatientInstructionTests(unittest.TestCase):
